@@ -1,0 +1,1251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="format-detection" content="telephone=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+    <title>自动发货 - 获取手机号</title>
+    <style>
+        :root {
+            --bg-gradient: linear-gradient(135deg, #e8f0fe 0%, #fde8f0 50%, #e2f0ff 100%);
+            --card-bg: rgba(255, 255, 255, 0.65);
+            --card-border: 1px solid rgba(255, 255, 255, 0.8);
+            --card-shadow: 0 8px 32px rgba(0, 0, 0, 0.06), 0 2px 8px rgba(0, 0, 0, 0.02);
+            --primary: #007AFF;
+            --primary-hover: #0066D9;
+            --danger: #FF3B30;
+            --danger-hover: #E0352B;
+            --success: #34C759;
+            --warning: #FF9500;
+            --text-primary: #1C1C1E;
+            --text-secondary: #3A3A3C;
+            --text-tertiary: #8E8E93;
+            --text-quaternary: #AEAEB2;
+            --separator: rgba(229, 229, 234, 0.6);
+            --input-bg: rgba(242, 242, 247, 0.7);
+            --radius: 24px;
+            --radius-sm: 16px;
+            --radius-xs: 12px;
+            --font: -apple-system, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            --transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: var(--font);
+            background: var(--bg-gradient);
+            background-attachment: fixed;
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 24px 16px;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .hidden { display: none !important; }
+
+        .container {
+            width: 100%;
+            max-width: 420px;
+            background: var(--card-bg);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border: var(--card-border);
+            border-radius: var(--radius);
+            box-shadow: var(--card-shadow);
+            padding: 32px 24px;
+            text-align: center;
+            transition: box-shadow var(--transition);
+        }
+
+        .header { margin-bottom: 24px; }
+        .header .logo {
+            font-size: 28px;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+        .header .logo .emoji { font-size: 32px; }
+        .header .subtitle { color: var(--text-tertiary); font-size: 15px; margin-top: 4px; font-weight: 400; }
+        
+        /* 订单号点击复制样式 */
+        .header .order-id { 
+            font-size: 13px; 
+            color: var(--text-quaternary); 
+            margin-top: 6px; 
+            font-weight: 400; 
+            letter-spacing: 0.5px; 
+            cursor: pointer;
+            user-select: none;
+            transition: color var(--transition);
+            display: inline-block;
+        }
+        .header .order-id:hover {
+            color: var(--primary);
+        }
+
+        /* 多次接码信息条 */
+        .reuse-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: 8px;
+            padding: 5px 12px;
+            border-radius: 999px;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #5856D6;
+            background: linear-gradient(135deg, rgba(88, 86, 214, 0.12), rgba(0, 122, 255, 0.10));
+            border: 1px solid rgba(88, 86, 214, 0.22);
+            letter-spacing: 0.2px;
+        }
+        .reuse-chip.is-used-up {
+            color: var(--text-tertiary);
+            background: rgba(142, 142, 147, 0.12);
+            border-color: rgba(142, 142, 147, 0.22);
+        }
+
+        /* 已完成：继续接码 */
+        #continueBox { margin-top: 12px; }
+        #continueBox .btn-primary {
+            font-size: 15px;
+            padding: 14px 12px;
+        }
+        #continueHint {
+            margin-top: 9px;
+            font-size: 12.5px;
+            color: var(--text-tertiary);
+            line-height: 1.5;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            width: 100%;
+            padding: 14px 20px;
+            border: none;
+            border-radius: 999px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all var(--transition);
+            font-family: var(--font);
+            letter-spacing: 0.3px;
+            min-height: 50px;
+            white-space: normal;
+            line-height: 1.3;
+        }
+        .btn:active { transform: scale(0.96); }
+        .btn-primary {
+            background: linear-gradient(135deg, var(--primary), #0056b3);
+            color: #fff;
+            box-shadow: 0 4px 15px rgba(0, 122, 255, 0.3);
+        }
+        .btn-primary:hover { background: linear-gradient(135deg, var(--primary-hover), #004a99); box-shadow: 0 6px 20px rgba(0, 122, 255, 0.4); }
+        .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+
+        .btn-secondary {
+            background: var(--input-bg);
+            color: var(--primary);
+            border: 1px solid var(--separator);
+            box-shadow: none;
+        }
+        .btn-secondary:hover { background: #E8E8ED; }
+        .btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+        .btn-copy {
+            background: transparent;
+            border: 1px dashed rgba(0, 122, 255, 0.4);
+            color: var(--primary);
+            padding: 10px 20px;
+            border-radius: 999px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all var(--transition);
+            font-family: var(--font);
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: 10px;
+        }
+        .btn-copy:hover { border-color: var(--primary); background: rgba(0, 122, 255, 0.04); }
+
+        .info-card {
+            background: rgba(255, 255, 255, 0.5);
+            border-radius: var(--radius-sm);
+            padding: 20px 16px;
+            margin: 16px 0;
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            box-shadow: inset 0 1px 2px rgba(0,0,0,0.01);
+        }
+        .info-card .label { color: var(--text-tertiary); font-size: 13px; font-weight: 500; margin-bottom: 8px; }
+        .phone-number { font-size: 28px; font-weight: 600; letter-spacing: 2px; color: var(--text-primary); user-select: all; }
+        .code-number { font-size: 36px; font-weight: 700; letter-spacing: 6px; color: var(--primary); padding: 8px 0; user-select: all; font-family: 'SF Mono', 'Consolas', monospace; }
+
+        .status-text {
+            font-weight: 500;
+            padding: 14px 16px;
+            border-radius: var(--radius-sm);
+            margin: 12px 0 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            font-size: 15px;
+            line-height: 1.5;
+            backdrop-filter: blur(10px);
+        }
+        .status-info { background: rgba(0, 122, 255, 0.08); border: 1px solid rgba(0, 122, 255, 0.15); color: var(--primary); }
+        .status-success { background: rgba(52, 199, 89, 0.1); border: 1px solid rgba(52, 199, 89, 0.2); color: #1D8B3C; }
+        .status-warning { background: rgba(255, 149, 0, 0.1); border: 1px solid rgba(255, 149, 0, 0.2); color: #B25900; }
+        .status-error { background: rgba(255, 59, 48, 0.1); border: 1px solid rgba(255, 59, 48, 0.2); color: var(--danger); }
+
+        .countdown-card {
+            background: linear-gradient(135deg, rgba(0, 122, 255, 0.10), rgba(88, 86, 214, 0.07));
+            border: 1.5px solid rgba(0, 122, 255, 0.20);
+            border-radius: var(--radius-sm);
+            padding: 14px 16px;
+            margin: 14px 0 0;
+            text-align: center;
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+        .countdown-card .cd-label { font-size: 13px; color: var(--primary); font-weight: 600; }
+        .countdown-card .cd-num { font-size: 26px; font-weight: 700; color: var(--primary); line-height: 1.3; margin: 2px 0; font-variant-numeric: tabular-nums; }
+        .countdown-card .cd-track { height: 6px; border-radius: 999px; background: rgba(0, 122, 255, 0.15); overflow: hidden; margin: 6px 0; }
+        .countdown-card .cd-fill { height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, #4a9eff, #5856d6); transition: width 1s linear; }
+        .countdown-card.cd-urgent { background: rgba(255, 59, 48, 0.09); border-color: rgba(255, 59, 48, 0.3); }
+        .countdown-card.cd-urgent .cd-label { color: var(--danger); }
+        .countdown-card.cd-urgent .cd-num { color: var(--danger); }
+        .countdown-card.cd-urgent .cd-track { background: rgba(255, 59, 48, 0.15); }
+        .countdown-card.cd-urgent .cd-fill { background: var(--danger); }
+
+        .custom-notice-box {
+            padding: 14px 16px 14px 34px;
+            background: linear-gradient(135deg, rgba(255, 149, 0, 0.10), rgba(255, 149, 0, 0.04));
+            border: 1.5px solid rgba(255, 149, 0, 0.3);
+            border-radius: var(--radius-sm);
+            margin: 12px 0 16px;
+            text-align: left;
+            font-size: 14px;
+            color: #B25900;
+            font-weight: 600;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            word-break: break-word;
+            position: relative;
+        }
+        .custom-notice-box::before {
+            content: "📢";
+            position: absolute;
+            top: -9px;
+            left: 12px;
+            background: #fff;
+            padding: 0 4px;
+            font-size: 15px;
+            border-radius: 4px;
+        }
+
+        /* 隐藏了轮询指示器 */
+        .polling-indicator { display: none !important; }
+        .text-quaternary { display: none !important; }
+
+        .locked-banner, .done-banner {
+            background: rgba(255, 255, 255, 0.5);
+            border-radius: var(--radius-sm);
+            padding: 28px 20px;
+            margin: 16px 0;
+            border: 1px solid rgba(255, 255, 255, 0.9);
+        }
+        .locked-banner .icon, .done-banner .icon { font-size: 44px; display: block; margin-bottom: 12px; }
+        .locked-banner .title { font-size: 20px; font-weight: 700; color: var(--danger); }
+        .done-banner .title { font-size: 20px; font-weight: 700; color: var(--success); }
+        .locked-banner .desc, .done-banner .desc { color: var(--text-secondary); font-size: 14px; margin-top: 6px; }
+
+        .text-tertiary { color: var(--text-tertiary); font-size: 14px; }
+
+        /* ===== 已完成：紧凑手机号 + 验证码 ===== */
+        .compact-card {
+            background: rgba(255, 255, 255, 0.55);
+            border-radius: var(--radius-sm);
+            padding: 14px 12px;
+            margin: 12px 0;
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            box-shadow: inset 0 1px 2px rgba(0,0,0,0.01);
+        }
+        .compact-row {
+            display: flex;
+            gap: 10px;
+        }
+        .compact-col {
+            flex: 1;
+            min-width: 0;
+            background: rgba(242, 242, 247, 0.75);
+            border-radius: var(--radius-xs);
+            padding: 10px 8px;
+            text-align: center;
+        }
+        .compact-col .label {
+            color: var(--text-tertiary);
+            font-size: 12px;
+            font-weight: 500;
+            margin-bottom: 4px;
+        }
+        .compact-phone {
+            font-size: 16px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            color: var(--text-primary);
+            user-select: all;
+            word-break: break-all;
+        }
+        .compact-code {
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            color: var(--primary);
+            user-select: all;
+            font-family: 'SF Mono', 'Consolas', monospace;
+            word-break: break-all;
+        }
+        .compact-copy-row {
+            display: flex;
+            gap: 8px;
+            margin-top: 10px;
+        }
+        .compact-copy-row .btn-copy {
+            flex: 1;
+            margin-top: 0;
+            justify-content: center;
+            padding: 8px 10px;
+            font-size: 13px;
+        }
+
+        /* ===== 收到验证码弹窗 ===== */
+        .code-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.55);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            z-index: 1100;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px 16px;
+            overflow-y: auto;
+        }
+        .code-modal {
+            width: 100%;
+            max-width: 400px;
+            max-height: 90vh;
+            overflow-y: auto;
+            background: #fff;
+            border-radius: var(--radius);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+            padding: 26px 18px 22px;
+            text-align: center;
+            animation: modalIn 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .code-modal::-webkit-scrollbar { width: 4px; }
+        .code-modal::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.15); border-radius: 4px; }
+
+        .code-modal-icon { font-size: 42px; line-height: 1; margin-bottom: 6px; }
+        .code-modal-title { font-size: 21px; font-weight: 700; color: var(--text-primary); letter-spacing: -0.3px; }
+        .code-modal-sub { font-size: 13px; color: var(--text-tertiary); margin-top: 4px; margin-bottom: 18px; }
+
+        .cm-grid { display: flex; gap: 10px; margin-bottom: 16px; }
+        .cm-box {
+            flex: 1;
+            min-width: 0;
+            background: rgba(242, 242, 247, 0.9);
+            border-radius: var(--radius-xs);
+            padding: 12px 8px;
+            border: 1px solid rgba(0, 0, 0, 0.04);
+        }
+        .cm-label { font-size: 12px; color: var(--text-tertiary); font-weight: 500; margin-bottom: 6px; }
+        .cm-value {
+            font-size: 17px;
+            font-weight: 700;
+            color: var(--text-primary);
+            letter-spacing: 0.5px;
+            user-select: all;
+            word-break: break-all;
+            margin-bottom: 9px;
+            line-height: 1.3;
+        }
+        .cm-value.cm-code-val {
+            color: var(--primary);
+            font-family: 'SF Mono', 'Consolas', monospace;
+            font-size: 22px;
+            letter-spacing: 2px;
+        }
+        .cm-copy-btn {
+            width: 100%;
+            border: none;
+            border-radius: 999px;
+            background: var(--primary);
+            color: #fff;
+            font-size: 12.5px;
+            font-weight: 600;
+            padding: 8px 6px;
+            cursor: pointer;
+            font-family: var(--font);
+            transition: all var(--transition);
+        }
+        .cm-copy-btn:hover { background: var(--primary-hover); }
+        .cm-copy-btn:active { transform: scale(0.96); }
+        .cm-copy-btn.copied { background: var(--success); }
+
+        /* 弹窗内的红字警告 */
+        .code-warning {
+            background: rgba(255, 59, 48, 0.08);
+            border: 1.5px solid rgba(255, 59, 48, 0.3);
+            border-radius: var(--radius-xs);
+            padding: 13px 14px;
+            font-size: 13.5px;
+            font-weight: 700;
+            color: var(--danger);
+            line-height: 1.65;
+            text-align: center;
+            margin-bottom: 16px;
+        }
+        .code-warning .cw-icon { display: block; font-size: 18px; margin-bottom: 4px; }
+
+        @media (max-width: 480px) {
+            .compact-phone { font-size: 15px; }
+            .compact-code { font-size: 18px; letter-spacing: 1.5px; }
+            .code-modal { padding: 22px 14px 18px; max-height: 95vh; border-radius: 20px; }
+            .code-modal-title { font-size: 19px; }
+            .cm-value { font-size: 15px; }
+            .cm-value.cm-code-val { font-size: 20px; letter-spacing: 1.5px; }
+            .code-warning { font-size: 12.5px; padding: 11px 10px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container" id="mainContainer">
+        <!-- 无订单号 -->
+        <div id="noOrderView">
+            <div class="header">
+                <div class="logo"><span class="emoji">⚡</span> 自动发货</div>
+                <div class="subtitle">验证码自动发货</div>
+            </div>
+            <div class="status-text status-warning" style="margin-top: 20px;">⚠️ 请使用卖家提供的专属链接访问</div>
+            <p class="text-tertiary" style="margin-top: 16px;">链接由卖家创建，每个链接仅可使用一次</p>
+        </div>
+
+        <!-- 有订单号 -->
+        <div id="orderView" class="hidden">
+            <div class="header">
+                <div class="logo"><span class="emoji">📱</span> 获取验证码</div>
+                <!-- 订单号显示区（点击自动复制已在 JS 中绑定） -->
+                <div class="order-id" id="orderIdDisplay" title="点击复制订单号"></div>
+                <!-- 多次接码信息（单次接码时自动隐藏） -->
+                <div class="reuse-chip hidden" id="reuseChip"></div>
+            </div>
+
+            <div id="customNoticeBox" class="custom-notice-box hidden"></div>
+
+            <div id="lockedBox" class="hidden">
+                <div class="locked-banner">
+                    <span class="icon">🔒</span>
+                    <div class="title">此链接已失效</div>
+                    <div class="desc">该订单已结束或已被管理员释放</div>
+                </div>
+                <button class="btn btn-secondary" onclick="location.reload()">🔄 刷新页面</button>
+            </div>
+
+            <div id="statusBox"></div>
+
+            <div id="initBox">
+                <button class="btn btn-primary" onclick="getPhone()" id="getPhoneBtn" style="font-size: 15px; padding: 15px 10px;">
+                    获取手机号
+                </button>
+                <p class="text-tertiary" style="margin-top: 16px;">点击后获取手机号，有效期 <span id="initTtlText">180</span> 秒</p>
+            </div>
+
+            <div id="phoneBox" class="hidden">
+                <div class="info-card">
+                    <div class="label">手机号码</div>
+                    <div class="phone-number" id="phoneDisplay">---</div>
+                </div>
+                <button class="btn-copy" onclick="copyPhone()">复制手机号</button>
+
+                <div class="countdown-card" id="countdownCard">
+                    <div class="cd-label">⏳ 号码有效期倒计时</div>
+                    <div class="cd-num" id="countdownDisplay">180s</div>
+                    <div class="cd-track"><div class="cd-fill" id="countdownFill"></div></div>
+                    <div class="cd-label" style="font-size:12px;opacity:0.85;" id="countdownHint">倒计时结束号码将自动释放</div>
+                    <div class="cd-label" style="font-size:12px;opacity:0.85;margin-top:2px;">耐心等待验证码，超时可重新取号</div>
+                </div>
+
+                <!-- 轮询状态（默认隐藏） -->
+                <div style="display: none;">
+                    <div class="polling-indicator" id="pollingIndicator">
+                        <span class="polling-dot"></span>
+                        <span>正在轮询验证码...</span>
+                        <span class="poll-count" id="pollCount"></span>
+                    </div>
+                    <p class="text-quaternary" style="margin-top: 8px;">自动检测中，收到验证码将自动显示</p>
+                </div>
+
+                <button class="btn btn-secondary hidden" onclick="releasePhone()" id="releaseBtn" disabled style="margin-top: 20px;">
+                    释放手机号，重新获取（180秒后可操作）
+                </button>
+            </div>
+
+            <div id="timeoutBox" class="hidden">
+                <div class="status-text status-warning" id="timeoutTitle">⏰ 手机号已过期（<span id="timeoutTtlText">180</span>秒未收到验证码）</div>
+                <p class="text-tertiary" style="margin-top: 8px;" id="timeoutDesc">号码已自动释放，请重新获取新号码</p>
+                <button class="btn btn-primary" onclick="getPhone()" id="getPhoneBtnTimeout" style="margin-top: 16px;">重新获取手机号</button>
+            </div>
+
+            <!-- ===== 已完成状态：手机号 + 验证码 ===== -->
+            <div id="doneBox" class="hidden">
+                <!-- 紧凑：手机号 + 验证码 -->
+                <div class="compact-card">
+                    <div class="compact-row">
+                        <div class="compact-col">
+                            <div class="label">手机号</div>
+                            <div class="compact-phone" id="phoneDisplayDone">---</div>
+                        </div>
+                        <div class="compact-col">
+                            <div class="label">验证码</div>
+                            <div class="compact-code" id="codeDisplay">---</div>
+                        </div>
+                    </div>
+                    <div class="compact-copy-row">
+                        <button class="btn-copy" onclick="copyPhone()">📋 复制手机号</button>
+                        <button class="btn-copy" onclick="copyCode()">📋 复制验证码</button>
+                    </div>
+                </div>
+
+                <!-- 多次接码：还有剩余次数时显示“继续接码” -->
+                <div id="continueBox" class="hidden">
+                    <button class="btn btn-primary" onclick="continueRecv()" id="continueBtn">🔁 继续接码（同一号码）</button>
+                    <p id="continueHint"></p>
+                </div>
+
+            </div>
+
+            <div id="errorBox" class="hidden">
+                <div class="status-text status-error" id="errorMessage"></div>
+                <button class="btn btn-secondary" onclick="location.reload()" style="margin-top: 16px;">🔄 重试</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== 收到验证码弹窗 ===== -->
+    <div class="code-overlay hidden" id="codeOverlay">
+        <div class="code-modal">
+            <div class="code-modal-icon">🎉</div>
+            <div class="code-modal-title">验证码已收到</div>
+            <div class="code-modal-sub">请立即复制以下信息</div>
+
+            <!-- 手机号 / 验证码 -->
+            <div class="cm-grid">
+                <div class="cm-box">
+                    <div class="cm-label">手机号</div>
+                    <div class="cm-value" id="cmPhone">---</div>
+                    <button class="cm-copy-btn" onclick="copyModalPhone(this)">复制手机号</button>
+                </div>
+                <div class="cm-box">
+                    <div class="cm-label">验证码</div>
+                    <div class="cm-value cm-code-val" id="cmCode">---</div>
+                    <button class="cm-copy-btn" onclick="copyModalCode(this)">复制验证码</button>
+                </div>
+            </div>
+
+            <!-- 警告提示 -->
+            <div class="code-warning">
+                <span class="cw-icon">⚠️</span>
+                验证码仅供本人使用，请勿分享给他人
+            </div>
+
+            <button class="btn btn-primary" onclick="closeCodeModal()">我已复制，知道了</button>
+
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            'use strict';
+
+            const API_BASE = '/api/order';
+            const POLL_INTERVAL = 4000;
+            const MAX_RETRIES = 46;
+            const DEFAULT_TTL = 180;
+
+            let currentTtl = DEFAULT_TTL;
+            let currentOid = null;
+            let currentSid = '24085';
+            let currentPhone = null;
+            let countdownTimer = null;
+            let pollingTimer = null;
+            let isOrderDone = false;
+            let isGettingPhone = false;
+            let isOrderLocked = false;
+            let isOrderExpired = false;
+            let pureCode = '';
+            let pollAttempts = 0;
+            let hasShownCodeModal = false;
+
+            // 多次接码相关
+            let currentMaxRecv = 1;
+            let currentRecvCount = 0;
+            let currentReusePhone = '';
+
+            const noOrderView = document.getElementById('noOrderView');
+            const orderView = document.getElementById('orderView');
+            const lockedBox = document.getElementById('lockedBox');
+            const orderIdDisplay = document.getElementById('orderIdDisplay');
+            const statusBox = document.getElementById('statusBox');
+            const initBox = document.getElementById('initBox');
+            const phoneBox = document.getElementById('phoneBox');
+            const timeoutBox = document.getElementById('timeoutBox');
+            const doneBox = document.getElementById('doneBox');
+            const errorBox = document.getElementById('errorBox');
+            const phoneDisplay = document.getElementById('phoneDisplay');
+            const phoneDisplayDone = document.getElementById('phoneDisplayDone');
+            const codeDisplay = document.getElementById('codeDisplay');
+            const countdownDisplay = document.getElementById('countdownDisplay');
+            const countdownFill = document.getElementById('countdownFill');
+            const countdownCard = document.getElementById('countdownCard');
+            const customNoticeBox = document.getElementById('customNoticeBox');
+            const initTtlText = document.getElementById('initTtlText');
+            const timeoutTtlText = document.getElementById('timeoutTtlText');
+            const errorMessage = document.getElementById('errorMessage');
+            const getPhoneBtn = document.getElementById('getPhoneBtn');
+            const getPhoneBtnTimeout = document.getElementById('getPhoneBtnTimeout');
+            const releaseBtn = document.getElementById('releaseBtn');
+            const pollingIndicator = document.getElementById('pollingIndicator');
+            const pollCount = document.getElementById('pollCount');
+            const reuseChip = document.getElementById('reuseChip');
+            const continueBox = document.getElementById('continueBox');
+            const continueBtn = document.getElementById('continueBtn');
+            const continueHint = document.getElementById('continueHint');
+            const timeoutDesc = document.getElementById('timeoutDesc');
+
+            // ===== 收到验证码弹窗 =====
+            const codeOverlay = document.getElementById('codeOverlay');
+            const cmPhone = document.getElementById('cmPhone');
+            const cmCode = document.getElementById('cmCode');
+
+            function showCodeModal(phone, code) {
+                if (hasShownCodeModal) return;
+                hasShownCodeModal = true;
+
+                cmPhone.textContent = phone || currentPhone || '---';
+                cmCode.textContent = code || '---';
+
+                codeOverlay.classList.remove('hidden');
+                document.body.style.overflow = 'hidden';
+            }
+
+            window.closeCodeModal = function() {
+                codeOverlay.classList.add('hidden');
+                document.body.style.overflow = '';
+            };
+
+            codeOverlay.addEventListener('click', function(e) {
+                if (e.target === codeOverlay) {
+                    closeCodeModal();
+                }
+            });
+
+            document.addEventListener('keydown', function(e) {
+                if (e.key !== 'Escape') return;
+                if (!codeOverlay.classList.contains('hidden')) {
+                    closeCodeModal();
+                    return;
+                }
+            });
+
+            // ===== 复制工具函数 =====
+            function markCopied(btn, label) {
+                if (!btn) { alert('已复制'); return; }
+                const orig = btn.textContent;
+                btn.classList.add('copied');
+                btn.textContent = '已复制 ✓';
+                setTimeout(function() {
+                    btn.classList.remove('copied');
+                    btn.textContent = orig;
+                }, 1500);
+            }
+
+            function fallbackCopy(text, btn, label) {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                try {
+                    document.execCommand('copy');
+                    markCopied(btn, label);
+                } catch (err) {
+                    alert('复制失败，请手动复制');
+                }
+                document.body.removeChild(ta);
+            }
+
+            window.copyText = function(text, btn, label) {
+                if (!text) return;
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text).then(function() {
+                        markCopied(btn, label);
+                    }).catch(function() {
+                        fallbackCopy(text, btn, label);
+                    });
+                } else {
+                    fallbackCopy(text, btn, label);
+                }
+            };
+
+            // 弹窗内复制按钮
+            window.copyModalPhone = function(btn) {
+                const phone = cmPhone.textContent.trim();
+                if (!phone || phone === '---') return;
+                copyText(phone, btn, '复制手机号');
+            };
+
+            window.copyModalCode = function(btn) {
+                const code = cmCode.textContent.trim();
+                if (!code || code === '---') return;
+                copyText(code, btn, '复制验证码');
+            };
+
+            // ===== 原有逻辑 =====
+            function showUI(state) {
+                initBox.classList.add('hidden');
+                phoneBox.classList.add('hidden');
+                timeoutBox.classList.add('hidden');
+                doneBox.classList.add('hidden');
+                errorBox.classList.add('hidden');
+                lockedBox.classList.add('hidden');
+                statusBox.classList.add('hidden');
+                if (state === 'locked') { lockedBox.classList.remove('hidden'); }
+                else if (state === 'init') { initBox.classList.remove('hidden'); }
+                else if (state === 'active') { phoneBox.classList.remove('hidden'); statusBox.classList.remove('hidden'); }
+                else if (state === 'timeout') { timeoutBox.classList.remove('hidden'); statusBox.classList.remove('hidden'); }
+                else if (state === 'done') { doneBox.classList.remove('hidden'); statusBox.classList.remove('hidden'); }
+                else if (state === 'error') { errorBox.classList.remove('hidden'); statusBox.classList.remove('hidden'); }
+            }
+
+            function setStatus(msg, type) {
+                const classes = { info: 'status-info', success: 'status-success', warning: 'status-warning', error: 'status-error' };
+                statusBox.className = 'status-text ' + (classes[type] || '');
+                statusBox.innerHTML = msg;
+                statusBox.classList.remove('hidden');
+            }
+
+            function disableAllButtons() {
+                getPhoneBtn.disabled = true;
+                getPhoneBtnTimeout.disabled = true;
+                releaseBtn.disabled = true;
+            }
+
+            function enableGetButtons() {
+                getPhoneBtn.disabled = false;
+                getPhoneBtnTimeout.disabled = false;
+            }
+
+            function extractNumbers(str) {
+                return (str.match(/\d+/g) || []).join('');
+            }
+
+            // 统一更新各处 TTL 文案
+            function updateTtlText(ttl) {
+                const sec = parseInt(ttl, 10);
+                if (!Number.isFinite(sec) || sec <= 0) return;
+                currentTtl = sec;
+                if (initTtlText) initTtlText.textContent = sec;
+                if (timeoutTtlText) timeoutTtlText.textContent = sec;
+            }
+
+            // ===== 多次接码：状态同步与展示 =====
+            function applyReuseInfo(data) {
+                if (!data) return;
+                if (data.maxRecv !== undefined && data.maxRecv !== null) {
+                    const max = parseInt(data.maxRecv, 10);
+                    if (Number.isFinite(max) && max >= 1) currentMaxRecv = max;
+                }
+                if (data.recvCount !== undefined && data.recvCount !== null) {
+                    const cnt = parseInt(data.recvCount, 10);
+                    if (Number.isFinite(cnt) && cnt >= 0) currentRecvCount = cnt;
+                }
+                if (typeof data.reusePhone === 'string' && data.reusePhone) {
+                    currentReusePhone = data.reusePhone;
+                }
+                renderReuseChip();
+
+                const cdHint = document.getElementById('countdownHint');
+                if (cdHint) {
+                    cdHint.textContent = (currentMaxRecv >= 2 && currentRecvCount > 0)
+                        ? '倒计时结束后号码保留，可继续用同号接码'
+                        : '倒计时结束号码将自动释放';
+                }
+            }
+
+            function renderReuseChip() {
+                if (!reuseChip) return;
+                if (currentMaxRecv < 2) {
+                    reuseChip.classList.add('hidden');
+                    return;
+                }
+                const remaining = Math.max(0, currentMaxRecv - currentRecvCount);
+                reuseChip.classList.remove('hidden');
+                reuseChip.classList.toggle('is-used-up', remaining <= 0);
+                reuseChip.textContent = remaining > 0
+                    ? `🔁 可接码 ${currentMaxRecv} 次 · 已接 ${currentRecvCount} 次 · 剩余 ${remaining} 次`
+                    : `🔁 可接码 ${currentMaxRecv} 次 · 已全部用完`;
+            }
+
+            function renderContinue(phone) {
+                if (!continueBox) return;
+                const remaining = Math.max(0, currentMaxRecv - currentRecvCount);
+                if (currentMaxRecv >= 2 && remaining > 0) {
+                    const num = phone || currentReusePhone || currentPhone || '';
+                    continueBox.classList.remove('hidden');
+                    continueBtn.textContent = num
+                        ? `🔁 继续接码（沿用 ${num}，剩余 ${remaining} 次）`
+                        : `🔁 继续接码（沿用同一号码，剩余 ${remaining} 次）`;
+                    continueHint.textContent = '继续接码将沿用上方手机号，无需重新分配号码。';
+                } else {
+                    continueBox.classList.add('hidden');
+                }
+            }
+
+            // 加载管理端配置的公告（只请求公告接口，不含敏感信息）
+            async function loadNotice() {
+                try {
+                    const resp = await fetch(`${API_BASE}?action=getNotice`);
+                    const data = await resp.json();
+                    const text = data && data.customNotice ? String(data.customNotice).trim() : '';
+                    if (text) {
+                        customNoticeBox.textContent = text;
+                        customNoticeBox.classList.remove('hidden');
+                    }
+                } catch (e) {
+                    console.warn('公告加载失败', e);
+                }
+            }
+
+            window.copyPhone = function() {
+                const phone = currentPhone || phoneDisplay.textContent.trim();
+                if (!phone || phone === '---') return;
+                copyText(phone);
+            };
+
+            window.copyCode = function() {
+                const code = pureCode || extractNumbers(codeDisplay.textContent);
+                if (!code) return;
+                copyText(code);
+            };
+
+            async function apiCall(action, params = {}) {
+                const url = new URL(API_BASE, location.origin);
+                url.searchParams.set('action', action);
+                url.searchParams.set('oid', currentOid);
+                url.searchParams.set('sid', currentSid);
+                Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
+                const resp = await fetch(url);
+                const data = await resp.json();
+                if (!resp.ok) {
+                    const err = new Error(data.error || '请求失败');
+                    err.status = resp.status;
+                    err.data = data;
+                    throw err;
+                }
+                return data;
+            }
+
+            function stopAllTimers() {
+                if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
+                if (pollingTimer) { clearInterval(pollingTimer); pollingTimer = null; }
+                if (pollingIndicator) { pollingIndicator.style.display = 'none'; }
+            }
+
+            function stopPolling() {
+                if (pollingTimer) { clearInterval(pollingTimer); pollingTimer = null; }
+                if (pollingIndicator) { pollingIndicator.style.display = 'none'; }
+            }
+
+            function updatePollIndicator() {
+                if (pollingIndicator) {
+                    pollingIndicator.style.display = 'flex';
+                    pollCount.textContent = `(${pollAttempts} 次)`;
+                }
+            }
+
+            function handleGotCode(phone, code, info) {
+                isOrderDone = true;
+                applyReuseInfo(info);
+                disableAllButtons();
+                stopAllTimers();
+                if (phone) {
+                    currentPhone = phone;
+                    phoneDisplayDone.textContent = phone;
+                }
+                pureCode = extractNumbers(code);
+                codeDisplay.textContent = code;
+                showUI('done');
+                setStatus('验证码已收到', 'success');
+                renderContinue(phone || currentReusePhone || currentPhone);
+
+                // ★ 弹出“已收到验证码”卡片
+                showCodeModal(phone || currentPhone, code);
+            }
+
+            function handleExpired() {
+                isOrderExpired = true;
+                stopAllTimers();
+                enableGetButtons();
+                showUI('timeout');
+
+                const remaining = Math.max(0, currentMaxRecv - currentRecvCount);
+                if (currentMaxRecv >= 2 && currentRecvCount > 0 && remaining > 0) {
+                    if (timeoutDesc) {
+                        timeoutDesc.textContent = `原号码已保留，可继续使用同一号码接码（已接 ${currentRecvCount}/${currentMaxRecv} 次，剩余 ${remaining} 次）。`;
+                    }
+                    if (getPhoneBtnTimeout) getPhoneBtnTimeout.textContent = '🔁 继续使用原号码';
+                } else {
+                    if (timeoutDesc) timeoutDesc.textContent = '号码已自动释放，请重新获取新号码';
+                    if (getPhoneBtnTimeout) getPhoneBtnTimeout.textContent = '重新获取手机号';
+                }
+                setStatus('手机号已过期，可重新获取', 'warning');
+            }
+
+            function startPolling() {
+                stopPolling();
+                pollAttempts = 0;
+                updatePollIndicator();
+
+                pollingTimer = setInterval(async () => {
+                    if (isOrderDone || isOrderLocked || isOrderExpired) { stopAllTimers(); return; }
+
+                    pollAttempts++;
+                    updatePollIndicator();
+
+                    try {
+                        const statusData = await apiCall('status');
+                        if (statusData.ttl) updateTtlText(statusData.ttl);
+                        applyReuseInfo(statusData);
+
+                        if (statusData.status === 'expired') {
+                            handleExpired();
+                            return;
+                        }
+
+                        if (statusData.status === 'released' || statusData.status === 'invalid') {
+                            isOrderLocked = true;
+                            stopAllTimers();
+                            showUI('locked');
+                            return;
+                        }
+
+                        if (statusData.status === 'done' && statusData.code) {
+                            handleGotCode(statusData.phone, statusData.code, statusData);
+                            return;
+                        }
+
+                        if (statusData.status === 'active') {
+                            const sms = await apiCall('getSMS');
+                            if (sms.ttl) updateTtlText(sms.ttl);
+                            applyReuseInfo(sms);
+
+                            if (sms.status === 'expired') {
+                                handleExpired();
+                                return;
+                            }
+                            if (sms.status === 'done' && sms.code) {
+                                handleGotCode(statusData.phone, sms.code, sms);
+                                return;
+                            }
+                        }
+
+                        if (pollAttempts >= MAX_RETRIES) {
+                            stopAllTimers();
+                            enableGetButtons();
+                            showUI('timeout');
+                            setStatus('验证码等待超时，请尝试重新获取', 'warning');
+                        }
+
+                    } catch (error) {
+                        console.error('[轮询异常]', error);
+                        if (error.status === 403 || error.status === 404 || error.message.includes('释放') || error.message.includes('失效')) {
+                            isOrderLocked = true;
+                            stopAllTimers();
+                            showUI('locked');
+                            return;
+                        }
+                        setStatus('检测网络中，继续等待...', 'warning');
+                    }
+                }, POLL_INTERVAL);
+            }
+
+            window.getPhone = async function() {
+                if (isOrderDone || isGettingPhone || isOrderLocked) return;
+
+                isOrderExpired = false;
+                isGettingPhone = true;
+                disableAllButtons();
+                showUI('active');
+                phoneDisplay.textContent = '获取中...';
+                setStatus('正在获取手机号...', 'info');
+
+                try {
+                    const data = await apiCall('getPhone');
+                    if (data.ttl) updateTtlText(data.ttl);
+                    applyReuseInfo(data);
+
+                    if (data.status === 'done') {
+                        handleGotCode(data.phone, data.code, data);
+                        return;
+                    }
+
+                    currentPhone = data.phone;
+                    phoneDisplay.textContent = data.phone;
+                    startCountdown(data.expire);
+                    if (data.reuseFailed) {
+                        setStatus('原号码已失效，已为你分配新号码', 'warning');
+                    } else if (data.reused) {
+                        setStatus('已沿用原号码，正在等待验证码...', 'info');
+                    } else {
+                        setStatus('手机号已获取，正在等待验证码...', 'info');
+                    }
+                    startPolling();
+                } catch (e) {
+                    if (e.message && e.message.includes('次数已用完')) {
+                        isOrderDone = true;
+                        stopAllTimers();
+                        showUI('done');
+                        setStatus('本链接接码次数已用完', 'warning');
+                        renderContinue(currentPhone || currentReusePhone);
+                        return;
+                    }
+                    if (e.status === 403 || e.status === 404 || e.message.includes('释放') || e.message.includes('失效')) {
+                        isOrderLocked = true;
+                        stopAllTimers();
+                        showUI('locked');
+                        return;
+                    }
+                    enableGetButtons();
+                    showUI('error');
+                    errorMessage.textContent = e.message;
+                } finally {
+                    isGettingPhone = false;
+                }
+            };
+
+            // 多次接码：继续沿用同一号码再接一次
+            window.continueRecv = function() {
+                if (isGettingPhone || isOrderLocked) return;
+                isOrderDone = false;
+                isOrderExpired = false;
+                hasShownCodeModal = false;
+                pollAttempts = 0;
+                if (continueBox) continueBox.classList.add('hidden');
+                getPhone();
+            };
+
+            function startCountdown(expireTs) {
+                if (countdownTimer) clearInterval(countdownTimer);
+                const totalMs = Math.max(1, currentTtl * 1000);
+                let firedExpire = false;
+
+                const update = async () => {
+                    if (isOrderLocked || isOrderExpired || isOrderDone) { clearInterval(countdownTimer); return; }
+                    const remainMs = Math.max(0, expireTs - Date.now());
+                    const remain = Math.ceil(remainMs / 1000);
+
+                    countdownDisplay.textContent = remain + 's';
+                    if (countdownFill) {
+                        countdownFill.style.width = Math.min(100, Math.max(0, remainMs / totalMs * 100)) + '%';
+                    }
+                    if (countdownCard) {
+                        countdownCard.classList.toggle('cd-urgent', remain <= 30);
+                    }
+
+                    if (remain > 0) {
+                        releaseBtn.disabled = true;
+                        releaseBtn.textContent = `释放手机号，重新获取（${remain}秒后可操作）`;
+                        return;
+                    }
+
+                    // 倒计时归零：停表并主动请求 status，让后端立即释放号码
+                    clearInterval(countdownTimer);
+                    countdownTimer = null;
+                    if (firedExpire) return;
+                    firedExpire = true;
+                    setStatus(
+                        (currentMaxRecv >= 2 && currentRecvCount > 0)
+                            ? '号码已到期，原号码已保留'
+                            : '号码已到期，正在自动释放...',
+                        'warning'
+                    );
+                    try {
+                        const data = await apiCall('status');
+                        if (data && data.ttl) updateTtlText(data.ttl);
+                    } catch (e) {
+                        console.warn('到期释放请求失败', e);
+                    }
+                    handleExpired();
+                };
+
+                update();
+                countdownTimer = setInterval(update, 1000);
+            }
+
+            window.releasePhone = async function() {
+                if (isOrderDone || !currentPhone || isOrderLocked) return;
+                if (!confirm('确定释放当前手机号吗？')) return;
+                try {
+                    await apiCall('release');
+                    currentPhone = null;
+                    isOrderExpired = false;
+                    stopAllTimers();
+                    enableGetButtons();
+                    showUI('init');
+                    setStatus('', 'info');
+                } catch (e) {
+                    alert('释放失败');
+                }
+            };
+
+            async function checkOrder() {
+                if (!currentOid) return;
+                try {
+                    const data = await apiCall('status');
+                    if (data.ttl) updateTtlText(data.ttl);
+                    applyReuseInfo(data);
+
+                    if (data.status === 'invalid' || data.status === 'released') {
+                        isOrderLocked = true;
+                        stopAllTimers();
+                        showUI('locked');
+                        return;
+                    }
+
+                    if (data.status === 'expired') {
+                        handleExpired();
+                        return;
+                    }
+
+                    if (data.status === 'done' && data.code && extractNumbers(data.code).length >= 4) {
+                        isOrderDone = true;
+                        disableAllButtons();
+                        currentPhone = data.phone;
+                        phoneDisplayDone.textContent = data.phone;
+                        pureCode = extractNumbers(data.code);
+                        codeDisplay.textContent = data.code;
+                        showUI('done');
+                        setStatus('验证码已收到', 'success');
+                        renderContinue(data.phone || data.reusePhone);
+                        return;
+                    }
+
+                    if (data.status === 'active' && data.phone && data.expire && Date.now() < data.expire) {
+                        isOrderDone = false;
+                        disableAllButtons();
+                        currentPhone = data.phone;
+                        phoneDisplay.textContent = data.phone;
+                        if (continueBox) continueBox.classList.add('hidden');
+                        startCountdown(data.expire);
+                        showUI('active');
+                        setStatus('手机号已获取，正在等待验证码...', 'info');
+                        startPolling();
+                        return;
+                    }
+
+                    showUI('init');
+                    enableGetButtons();
+                } catch (e) {
+                    if (e.status === 403 || e.status === 404 || e.message.includes('释放') || e.message.includes('失效')) {
+                        isOrderLocked = true;
+                        stopAllTimers();
+                        showUI('locked');
+                        return;
+                    }
+                    showUI('error');
+                    errorMessage.textContent = e.message;
+                }
+            }
+
+            // 初始化
+            (function init() {
+                let oid = null;
+
+                const pathOid = location.pathname.replace(/^\/+|\/+$/g, '');
+                if (/^HZ[A-Z0-9]+$/i.test(pathOid)) {
+                    oid = pathOid;
+                }
+
+                const params = new URLSearchParams(location.search);
+                if (!oid) {
+                    oid = params.get('oid');
+                }
+
+                const sid = params.get('sid');
+
+                if (!oid) return;
+                if (sid) currentSid = sid;
+                currentOid = oid;
+                orderIdDisplay.textContent = '订单号: ' + oid;
+                
+                // 增加：点击订单号自动复制的逻辑
+                orderIdDisplay.addEventListener('click', function() {
+                    if (!currentOid) return;
+                    const originalText = this.textContent;
+                    const showCopied = () => {
+                        this.textContent = '✅ 已复制订单号';
+                        setTimeout(() => {
+                            this.textContent = originalText;
+                        }, 1500);
+                    };
+
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(currentOid).then(showCopied).catch(() => {
+                            alert('复制失败，请手动复制');
+                        });
+                    } else {
+                        const ta = document.createElement('textarea');
+                        ta.value = currentOid;
+                        ta.style.position = 'fixed';
+                        ta.style.opacity = '0';
+                        document.body.appendChild(ta);
+                        ta.select();
+                        try {
+                            document.execCommand('copy');
+                            showCopied();
+                        } catch (err) {
+                            alert('复制失败，请手动复制');
+                        }
+                        document.body.removeChild(ta);
+                    }
+                });
+
+                noOrderView.classList.add('hidden');
+                orderView.classList.remove('hidden');
+                loadNotice();
+                checkOrder();
+            })();
+
+        })();
+    </script>
+
+</body>
+</html>
