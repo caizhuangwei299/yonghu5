@@ -591,7 +591,7 @@
 
             let currentTtl = DEFAULT_TTL;
             let currentOid = null;
-            let currentSid = '24085';
+            let currentSid = '';
             let currentPhone = null;
             let countdownTimer = null;
             let pollingTimer = null;
@@ -860,7 +860,8 @@
                 const url = new URL(API_BASE, location.origin);
                 url.searchParams.set('action', action);
                 url.searchParams.set('oid', currentOid);
-                url.searchParams.set('sid', currentSid);
+                // 仅当链接明确携带 sid 时才传，避免用空值/默认值覆盖后端云端配置
+                if (currentSid) url.searchParams.set('sid', currentSid);
                 Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
                 const resp = await fetch(url);
                 const data = await resp.json();
