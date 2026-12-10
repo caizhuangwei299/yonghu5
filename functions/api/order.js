@@ -143,8 +143,15 @@ export async function onRequest(context) {
     const apiCfg = await getConfig('__api_config__') || {};
     const apiUser = apiCfg.user || '';
     const apiPass = apiCfg.pass || '';
-    // 【改动】不再硬编码兜底项目ID：请求值 > 云端配置值 > 空（空则直接报错，避免静默走错误项目返回测试号）
-    const sidFromQuery = (url.searchParams.get('sid') || '').trim();
+
+    // 【安全】买家端接口一律忽略 URL 里的 sid，只用云端配置的项目ID。
+    // 订单链接只带订单号 oid，后端凭 oid 查订单即可知道该用哪个项目，URL 无需暴露项目ID；
+    // 同时防止买家手动拼 ?sid=xxx 篡改项目ID、借你的 token 取别人的号。
+    // 管理端接口（已 adminKey 鉴权）仍可用 ?sid= 指定项目，用于创建订单/试取号。
+    const USER_ACTIONS = ['status', 'getPhone', 'getSMS', 'release', 'getNotice'];
+    const isUserAction = USER_ACTIONS.includes(action);
+    // 【改动】不再硬编码兜底项目ID：云端配置值 > 空（空则直接报错，避免静默走错误项目返回测试号）
+    const sidFromQuery = isUserAction ? '' : (url.searchParams.get('sid') || '').trim();
     const sidFromConfig = String(apiCfg.sid || '').trim();
     const sid = sidFromQuery || sidFromConfig;
     const sidSource = sidFromQuery ? 'request' : (sidFromConfig ? 'cloud' : 'none');
@@ -154,7 +161,10 @@ export async function onRequest(context) {
       return /^1\d{10}$/.test(String(value || '').trim());
     }
     function maskToken(text) {
-      return String(text == null ? '' : text).replace(/token=[^&"'\s]+/gi, 'token=***');
+      return String(text == null ? '' : text)
+        .replace(/token=[^&"'\s]+/gi, 'token=***')
+        .replace(/\bsid=[^&"'\s]+/gi, 'sid=***')
+        .replace(/\buid=[^&"'\s]+/gi, 'uid=***');
     }
     // 【改动】平台「演示号/占位号」识别
     // 豪猪在项目ID无效、未开通、账号无该项目权限时，仍返回 code=0 且 phone=13800138000（移动测试号段）
@@ -170,16 +180,13 @@ export async function onRequest(context) {
     }
     function demoPhoneResponse(raw, extra) {
       return jsonResponse({
-        error: '接码平台返回的是演示号码 13800138000（不是真实手机号）。'
-          + '通常代表：项目ID（sid）在该账号下不存在/未开通/无权限，或该项目是平台测试项目。'
-          + '请在管理端点「🔍 检查项目ID」，确认当前项目ID是否属于你的账号。',
+        error: '暂无可用账号，请联系商家',
         debug: platformDebug(Object.assign({ reason: 'demo_phone', demoPhone: true, raw }, extra || {}))
       }, 502);
     }
     function platformDebug(extra) {
       return Object.assign({
-        sidSource,
-        sidTail: sid ? '**' + String(sid).slice(-4) : '',
+        sidSource,
         server: 'api.haozhuma.com'
       }, extra || {});
     }
@@ -188,6 +195,17 @@ export async function onRequest(context) {
         error: '未配置项目ID（sid），已停止取号。请在管理端「基础配置」填写并保存后再生成订单。',
         debug: platformDebug({ reason: 'sid_empty', hint: '云端 __api_config__.sid 为空，且请求未携带 sid' })
       }, 400);
+    }
+
+    // 【安全】买家端返回订单时只给必要字段，绝不外泄 sid（项目ID）、filters（含对接码 uid）等内部配置
+    function publicOrder(order) {
+      return {
+        status: order.status,
+        phone: order.phone,
+        expire: order.expire,
+        code: order.code,
+        fromPool: order.fromPool
+      };
     }
 
     const poolActions = [
@@ -429,7 +447,10 @@ export async function onRequest(context) {
       case 'saveApiConfig': {
         const newUser = url.searchParams.get('apiUser');
         const newPass = url.searchParams.get('apiPass');
-        const newSid  = url.searchParams.get('sid');
+        // 【改动】是否显式传了 sid 参数：显式传空也要能清空云端配置，避免旧值被顶回来清不掉
+        const sidProvided = url.searchParams.has('sid');
+        const newSidRaw = url.searchParams.get('sid');
+        const newSid = (newSidRaw == null ? '' : String(newSidRaw)).trim();
         const newAscription = url.searchParams.get('ascription') || '';
         const newParagraph = url.searchParams.get('paragraph') || '';
         const newExclude = url.searchParams.get('exclude') || '';
@@ -460,7 +481,8 @@ export async function onRequest(context) {
         const newConfig = {
           user: finalUser,
           pass: finalPass,
-          sid: newSid || existing.sid || '',
+          // 显式传了 sid 就采用（含空值，可清空）；完全没传才沿用旧值
+          sid: sidProvided ? newSid : (existing.sid || ''),
           ascription: newAscription,
           paragraph: newParagraph,
           exclude: newExclude,
@@ -879,7 +901,7 @@ export async function onRequest(context) {
               "UPDATE orders SET status = 'expired', expire = NULL, code = NULL WHERE oid = ?"
             ).bind(oid).run();
             const kept = await getOrder(oid);
-            return jsonResponse({ ...kept, ttl: resolveTtlSec(kept.filters), ...reusePayload(kept) });
+            return jsonResponse({ ...publicOrder(kept), ttl: resolveTtlSec(kept.filters), ...reusePayload(kept) });
           }
           await releaseOrderPhone(order, oid);
           await DB.prepare(
@@ -889,7 +911,7 @@ export async function onRequest(context) {
         }
         // 【改动】对外返回前过滤异常号码，避免把历史脏数据（如测试号）继续显示给用户
         const safePhone = (isValidPhoneNumber(order.phone) && !isDemoPhone(order.phone)) ? order.phone : null;
-        return jsonResponse({ ...order, phone: safePhone, ttl: resolveTtlSec(order.filters), ...reusePayload(order) });
+        return jsonResponse({ ...publicOrder(order), phone: safePhone, ttl: resolveTtlSec(order.filters), ...reusePayload(order) });
       }
 
       case 'getPhone': {
@@ -1035,7 +1057,7 @@ export async function onRequest(context) {
             }
             if (!isValidPhoneNumber(realPhone)) {
               return jsonResponse({
-                error: '平台返回的号码格式异常：' + realPhone,
+                error: '暂无可用账号，请联系商家',
                 debug: platformDebug({ action: 'getPhone(assigned)', httpStatus: phoneResp.status, platformCode: phoneData.code, platformMsg: phoneData.msg || '', raw: phoneData })
               }, 502);
             }
@@ -1050,7 +1072,7 @@ export async function onRequest(context) {
             return jsonResponse({ phone: realPhone, expire: order.expire, ttl: resolveTtlSec(order.filters), reused: false, ...reusePayload(order), ...reuseExtra });
           }
           return jsonResponse({
-            error: '获取指定手机号失败：' + (phoneData.msg || '平台无该号或已被占用'),
+            error: '暂无可用账号，请联系商家',
             debug: platformDebug({ action: 'getPhone(assigned)', httpStatus: phoneResp.status, platformCode: phoneData.code, platformMsg: phoneData.msg || '', raw: phoneData })
           }, 400);
         }
@@ -1136,7 +1158,7 @@ export async function onRequest(context) {
           phoneData = await phoneResp.json();
         } catch (e) {
           return jsonResponse({
-            error: '接码平台返回了非 JSON 内容（HTTP ' + phoneResp.status + '）',
+            error: '接码服务暂时异常，请联系商家',
             debug: platformDebug({
               action: 'getPhone', httpStatus: phoneResp.status,
               url: maskToken(apiUrl), parseError: String(e.message || e), poolRejected
@@ -1160,7 +1182,7 @@ export async function onRequest(context) {
           }
           if (!isValidPhoneNumber(phone)) {
             return jsonResponse({
-              error: '平台返回的号码格式异常：' + (phone || '(空)'),
+              error: '暂无可用账号，请联系商家',
               debug: platformDebug({
                 action: 'getPhone', httpStatus: phoneResp.status, url: maskToken(apiUrl),
                 platformCode: phoneData.code, platformMsg: phoneData.msg || '', raw: phoneData, poolRejected
@@ -1178,7 +1200,7 @@ export async function onRequest(context) {
           return jsonResponse({ phone, expire: order.expire, ttl: resolveTtlSec(order.filters), reused: false, ...reusePayload(order), ...reuseExtra });
         }
         return jsonResponse({
-          error: phoneData.msg || '取号失败（平台未返回原因）',
+          error: '暂无可用账号，请联系商家',
           debug: platformDebug({
             action: 'getPhone', httpStatus: phoneResp.status, url: maskToken(apiUrl),
             platformCode: phoneData.code, platformMsg: phoneData.msg || '', raw: phoneData, poolRejected

@@ -1334,13 +1334,8 @@
 
                 async function createOrderAndGetLink(specifiedPhone = null) {
                     const oid = await createOrderOnly(specifiedPhone);
-                    // 链接带上 sid，确保用户打开订单时使用正确的项目ID取号（而非前端默认值）
-                    let sid = '';
-                    try {
-                        const cfg = await ensureCloudConfig();
-                        sid = String(cfg && cfg.sid || '').trim();
-                    } catch (e) { sid = ''; }
-                    return location.origin + '/' + oid + (sid ? `?sid=${encodeURIComponent(sid)}` : '');
+                    // 链接只带订单号，不暴露项目ID；后端凭 oid 查订单即可取到正确项目
+                    return location.origin + '/' + oid;
                 }
 
                 function showOrderResult(htmlMsg, linkText) {
