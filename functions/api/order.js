@@ -186,7 +186,7 @@ export async function onRequest(context) {
     }
     function platformDebug(extra) {
       return Object.assign({
-        sidSource,
+        sidSource,
         server: 'api.haozhuma.com'
       }, extra || {});
     }
@@ -403,12 +403,19 @@ export async function onRequest(context) {
     async function releaseOrderByOid(oid) {
       const order = await getOrder(oid);
       if (!order) return { success: false, error: '订单不存在' };
-      if (order.status === 'done') return { success: false, error: '订单已完成，无法释放' };
       if (order.status === 'released') return { success: false, error: '订单已被释放过' };
+
+      // 【改动】状态为 done 的订单也允许释放。
+      // 原因：多次接码链接「首次接到验证码」后状态就是 done（之后还能用同号继续接），
+      // 它并不是真正结束；单次订单收到码后平台号码也仍占着，都需要能主动回收。
+      // 释放时保留 code / done_time，历史记录里的验证码不会丢，只回收号码并结束链接。
+      const isDone = order.status === 'done';
 
       await releaseOrderPhone(order, oid);
       await DB.prepare(
-        "UPDATE orders SET status = 'released', phone = NULL, expire = NULL, code = NULL WHERE oid = ?"
+        isDone
+          ? "UPDATE orders SET status = 'released', phone = NULL, expire = NULL WHERE oid = ?"
+          : "UPDATE orders SET status = 'released', phone = NULL, expire = NULL, code = NULL WHERE oid = ?"
       ).bind(oid).run();
       return { success: true };
     }
@@ -425,8 +432,11 @@ export async function onRequest(context) {
         return jsonResponse({
           success: true,
           apiUser: cfg.user || '',
-          // 【安全】不再返回明文密码。前端只需回显账号与各项设置，密码留空占位即可
           apiPassConfigured: !!String(cfg.pass || '').trim(),
+          // 【新增】reveal=1 时才返回明文密码：用于「新设备输入管理密钥 → 一键恢复云端全部配置」。
+          // 该接口必须带正确 adminKey 才会执行到这里（未授权请求早已被 403 拦下），
+          // 不传 reveal 时 apiPass 为 undefined，JSON 序列化后不会出现该字段。
+          apiPass: url.searchParams.get('reveal') === '1' ? String(cfg.pass || '') : undefined,
           sid: cfg.sid || '',
           sidConfigured: !!String(cfg.sid || '').trim(),
           sidSource: String(cfg.sid || '').trim() ? 'cloud' : 'none',
@@ -543,14 +553,15 @@ export async function onRequest(context) {
         const cursorStr = url.searchParams.get('cursor') || null;
         const limit = Math.min(parseInt(url.searchParams.get('limit')) || 100, 200);
 
-        // 游标格式：`createdAt:oid`（复合游标，避免同一毫秒内翻页丢数据）
+        // 【改动】按「接码完成时间」(done_time) 排序，而非订单创建时间；done_time 为空时回退 created_at
+        // 游标格式：`doneTime:oid`（复合游标，避免同一毫秒内翻页丢数据）
         let cursor = null;
         if (cursorStr) {
           const idx = cursorStr.indexOf(':');
           if (idx > 0) {
-            const createdAt = Number(cursorStr.slice(0, idx));
+            const doneTime = Number(cursorStr.slice(0, idx));
             const cursorOid = cursorStr.slice(idx + 1);
-            if (Number.isFinite(createdAt) && cursorOid) cursor = { createdAt, oid: cursorOid };
+            if (Number.isFinite(doneTime) && cursorOid) cursor = { doneTime, oid: cursorOid };
           }
         }
 
@@ -558,10 +569,10 @@ export async function onRequest(context) {
                    FROM orders WHERE status = 'done'`;
         const params = [];
         if (cursor) {
-          sql += ' AND (created_at < ? OR (created_at = ? AND oid < ?))';
-          params.push(cursor.createdAt, cursor.createdAt, cursor.oid);
+          sql += ' AND (COALESCE(done_time, created_at) < ? OR (COALESCE(done_time, created_at) = ? AND oid < ?))';
+          params.push(cursor.doneTime, cursor.doneTime, cursor.oid);
         }
-        sql += ' ORDER BY created_at DESC, oid DESC LIMIT ?';
+        sql += ' ORDER BY COALESCE(done_time, created_at) DESC, oid DESC LIMIT ?';
         params.push(limit);
 
         const { results } = await DB.prepare(sql).bind(...params).all();
@@ -591,7 +602,7 @@ export async function onRequest(context) {
 
         const last = orders[orders.length - 1];
         const hasMore = orders.length === limit;
-        const nextCursor = hasMore && last ? `${last.createdAt}:${last.oid}` : null;
+        const nextCursor = hasMore && last ? `${last.doneTime || last.createdAt}:${last.oid}` : null;
 
         return jsonResponse({
           orders,

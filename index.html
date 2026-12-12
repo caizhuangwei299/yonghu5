@@ -862,7 +862,16 @@
                 // 【安全】买家端不传 sid：项目ID由后端凭订单号查到，URL 里不暴露项目ID
                 Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
                 const resp = await fetch(url);
-                const data = await resp.json();
+                let data;
+                try {
+                    data = await resp.json();
+                } catch (e) {
+                    console.error('[API] 接口返回的不是 JSON（HTTP ' + resp.status + '），通常是 functions/ 未部署或路由没命中', e);
+                    const err = new Error('暂无可用账号，请联系商家');
+                    err.status = resp.status;
+                    err.data = { debug: { httpStatus: resp.status, note: '接口返回内容不是 JSON，请检查部署/路由' } };
+                    throw err;
+                }
                 if (!resp.ok) {
                     const err = new Error(data.error || '请求失败');
                     err.status = resp.status;
